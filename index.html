@@ -495,14 +495,14 @@ function showDest(i){DESTI=i;FLY=true;if(VIEW!=='dd')setView('dd');else destBox(
 let FLY=false;
 function destBox(){const d=DEST[DESTI];const f=1-OCC/100,eff=n=>Math.floor(n*f);
  const near=[];SL.forEach(s=>{const dd=dist(s.c,d.c);if(dd<=1200)near.push({s,dd,st:stat(s.p)})});near.sort((a,b)=>a.dd-b.dd);
- const ok=near.filter(x=>usable(x.st));const top=ok.slice(0,10);const R=top.length>=10?Math.max(50,Math.ceil(top[9].dd/10)*10):(top.length?Math.max(50,Math.ceil(top.at(-1).dd/10)*10):200);
+ const ok=near.filter(x=>usable(x.st));const NEED=15;const STEPS=[50,80,100];for(let r=120;r<=1200;r+=20)STEPS.push(r);let R=STEPS.find(r=>ok.filter(x=>x.dd<=r).length>=NEED)||1200;const top=ok.filter(x=>x.dd<=R);
  NEAR={R,top,inside:near.filter(x=>x.dd<=R+3)};
  const ring=RINGS.map(r=>({r,n:0,roads:{}}));
  SL.forEach(s=>{if(!usable(stat(s.p)))return;const dd=dist(s.c,d.c);for(const o of ring)if(dd<=o.r){o.n++;o.roads[s.p.road]=(o.roads[s.p.road]||0)+1}});
  const first=ring.find(o=>eff(o.n)>=20);
  const lotsNear=LOTS.map(l=>({l,d:dist(l.c,d.c)})).filter(x=>x.d<=1000).sort((a,b)=>a.d-b.d);
  let h=`<div class="sec" style="font-size:17px">${esc(d.n)}<div class="mu" style="font-weight:400;font-size:13px">${esc(CATS[d.cat][0])} · ${esc(d.k)}</div></div>${d.loc!==undefined?`<div class="acts"><button id="delPoi" data-j="${d.loc}">Xoá địa điểm tôi thêm</button></div>`:''}
- ${top.length>=10?`<div class="alert good">10 chỗ đỗ gần nhất nằm trong bán kính <b>${R} m</b> lúc ${hm(T)}.</div>`:`<div class="alert bad">Trong 1,2 km chỉ có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)}.</div>`}
+ ${top.length>=NEED?`<div class="alert good">Bán kính <b>${R} m</b> có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)} (cần ít nhất 15; xét lần lượt 50 → 80 → 100 m, sau đó mỗi lần thêm 20 m).</div>`:`<div class="alert bad">Trong 1,2 km chỉ có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)} (cần 15).</div>`}
  ${(()=>{const g=[];top.forEach((x,n)=>{const L2=g.at(-1);if(L2&&L2.seg===x.s.p.seg&&L2.side===x.s.p.side){L2.b=n+1;L2.d2=x.dd}else g.push({seg:x.s.p.seg,side:x.s.p.side,a:n+1,b:n+1,d1:x.dd,d2:x.dd,c:x.s.c})});return g.map(o=>`<button class="row" data-go="${o.c[0]},${o.c[1]},19.25"><span class="nbl">${o.a===o.b?o.a:o.a+'–'+o.b}</span><div class="tx"><div class="t"><span>${esc(o.seg.road)}</span><em>${Math.round(o.d1)}${o.d2>o.d1+1?'–'+Math.round(o.d2):''} m</em></div><div class="s">Đoạn ${o.seg.id} · ${o.side===1?'bên phải':'bên trái'} theo hướng ${esc(o.seg.frm)} → ${esc(o.seg.to)} · ${o.b-o.a+1} ô</div></div></button>`).join('')})()}
  <details style="margin:6px 0"><summary class="sec" style="cursor:pointer;color:var(--blue)">Sức chứa theo bán kính (cho 20 xe)</summary><table class="r"><tr><th>Bán kính</th><th>Ô hợp lệ</th><th>Ước còn trống</th></tr>${ring.map(o=>`<tr class="${first&&o.r===first.r?'hit':''}"><td>${o.r} m</td><td>${fmt(o.n)}</td><td>${fmt(eff(o.n))}</td></tr>`).join('')}</table></details>`;
  if(first){const top=Object.entries(first.roads).sort((a,b)=>b[1]-a[1]).slice(0,3);h+=`<div class="alert good">Đủ chỗ cho 20 xe trong bán kính <b>${first.r} m</b>. Nhiều ô nhất: ${top.map(([n,v])=>esc(n)+' ('+v+')').join(', ')}.</div>`}
@@ -512,7 +512,7 @@ function destBox(){const d=DEST[DESTI];const f=1-OCC/100,eff=n=>Math.floor(n*f);
  if(lotsNear.length)h+=`<div class="note">Bãi đỗ trong 1 km (chưa tính vào bảng vì chưa có số chỗ): ${lotsNear.map(x=>esc(x.l.n)+' – '+Math.round(x.d)+' m').join('; ')}.</div>`;
  $('destBox').innerHTML=h;
  grp.ring.clearLayers();const ct=CATS[d.cat][1];L.circle(d.c,{radius:R,color:ct,weight:2.5,fillColor:ct,fillOpacity:.07,interactive:false}).addTo(grp.ring);
- L.marker(L.latLng(d.c[0]+R/KY,d.c[1]),{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rlab" style="background:${ct}">${R} m · 10 chỗ</div>`}),interactive:false}).addTo(grp.ring);
+ L.marker(L.latLng(d.c[0]+R/KY,d.c[1]),{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rlab" style="background:${ct}">${R} m · ${top.length} chỗ</div>`}),interactive:false}).addTo(grp.ring);
  drawSlots();if(FLY){FLY=false;flyB(L.latLng(d.c).toBounds(R*2.3))}}
 
 /* ---------- search ---------- */
