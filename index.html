@@ -176,6 +176,9 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .lbl{background:none;border:0;box-shadow:none;color:light-dark(#5f6368,#bdc1c6);font-size:11px;font-weight:500;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
 .lbl::before{display:none}
+.nb{position:absolute;transform:translate(-50%,-50%);width:17px;height:17px;border-radius:50%;background:#202124;color:#fff;font:700 10px/13px Roboto,Arial;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.nbl{display:inline-grid;place-items:center;min-width:28px;padding:0 6px;border-radius:14px!important;height:28px;border-radius:50%;background:#202124;color:#fff;font-weight:700;font-size:13px;flex:none}
+.rlab{position:absolute;transform:translate(-50%,-130%);white-space:nowrap;color:#fff;font:500 12px Roboto,Arial;padding:3px 10px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pdot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .15s}.pdot:hover{transform:scale(1.4)}
 .cats{display:flex;gap:6px;flex-wrap:wrap;padding:4px 20px 8px}.cats button{border:1px solid var(--line);background:none;border-radius:16px;padding:5px 10px;font-size:13px;display:flex;gap:5px;align-items:center}.cats button[aria-pressed=true]{background:light-dark(#e8f0fe,#394457);border-color:transparent;font-weight:500}
 .addf input,.addf select{width:100%;margin:4px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:14px}.addf button{margin-top:6px;border:0;border-radius:16px;padding:8px 14px;background:#1a73e8;color:#fff;font-weight:500}
@@ -348,8 +351,13 @@ const lineW=()=>{const z=map.getZoom();return z>=17.5?0:z>=16?5:z>=14.5?4:3};
 function nearestK(p,ll){let b=0,bd=1e9;p.pts.forEach((c,k)=>{const d=dist(c,[ll.lat,ll.lng]);if(d<bd){bd=d;b=k}});return b}
 function rect(c,dir,lenM=5,widM=2.2){const[ux,uy]=dir,vx=-uy,vy=ux,h=lenM/2,w=widM/2;return[[h,w],[h,-w],[-h,-w],[-h,w]].map(([a,b])=>[c[0]+(uy*a+vy*b)/KY,c[1]+(ux*a+vx*b)/KX])}
 function dirAt(p,k){const a=p.pts[Math.max(0,k-1)],b=p.pts[Math.min(p.pts.length-1,k+1)];const dx=(b[1]-a[1])*KX,dy=(b[0]-a[0])*KY,l=Math.hypot(dx,dy);return l?[dx/l,dy/l]:[1,0]}
-function drawSlots(){slotL.clearLayers();if(map.getZoom()<17.5)return;const bb=map.getBounds().pad(.15);
- P.forEach(p=>{if(!p.pts.some(c=>bb.contains(c)))return;const s=stat(p);p.pts.forEach((c,k)=>{if(!bb.contains(c))return;const r=L.polygon(rect(c,dirAt(p,k)),{color:'#fff',weight:1.2,fillColor:COL[s],fillOpacity:.92,lineJoin:'round'});r.on('click',e=>openSeg(p.seg,e.latlng,p,k));r.on('mouseover',()=>r.setStyle({fillOpacity:1,weight:2.5}));r.on('mouseout',()=>r.setStyle({fillOpacity:.92,weight:1.2}));r.addTo(slotL)})})}
+const LINEV=['duoc','cam','trong','ks'];let NEAR=null;
+function slotRect(p,k,s,extra){const r=L.polygon(rect(p.pts[k],dirAt(p,k)),Object.assign({color:'#fff',weight:1.2,fillColor:COL[s],fillOpacity:.92,lineJoin:'round'},extra||{}));r.on('click',e=>openSeg(p.seg,e.latlng,p,k));r.on('mouseover',()=>r.setStyle({weight:2.5}));r.on('mouseout',()=>r.setStyle({weight:1.2}));return r}
+function drawSlots(){slotL.clearLayers();
+ if(NEAR&&VIEW==='dd'){const tp=new Set(NEAR.top.map(x=>x.s));NEAR.inside.forEach(({s,st})=>slotRect(s.p,s.k,st,tp.has(s)?{color:'#202124',weight:2}:null).addTo(slotL));if(map.getZoom()>=18.75)NEAR.top.forEach((x,n)=>L.marker(x.s.c,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="nb">${n+1}</div>`}),interactive:false,zIndexOffset:900}).addTo(slotL));return}
+ if(!LINEV.includes(VIEW)||map.getZoom()<17.5)return;const bb=map.getBounds().pad(.15);
+ P.forEach(p=>{if(!p.pts.some(c=>bb.contains(c)))return;const s=stat(p);p.pts.forEach((c,k)=>{if(bb.contains(c))slotRect(p,k,s).addTo(slotL)})})}
+function syncLines(){const on=LINEV.includes(VIEW);[casL,pieceL].forEach(g=>on?g.addTo(map):g.remove());VIEW==='ks'?segL.addTo(map):segL.remove();VIEW==='cam'?grp.rule.addTo(map):grp.rule.remove()}
 function paint(){const w=lineW();P.forEach((p,i)=>{lines[i].setStyle({color:COL[stat(p)],weight:w,opacity:w?1:0});cas[i].setStyle({weight:w?w+3:0,opacity:w?.9:0})});drawSlots()}
 let mvT=null;map.on('zoomend',()=>{syncLbl();paint()});map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(drawSlots,60)});
 const sideTx=(sg,sd)=>sd===1?`bên phải (hướng ${sg.frm} → ${sg.to})`:sd===-1?`bên trái (hướng ${sg.frm} → ${sg.to})`:'cả 2 bên';
@@ -398,7 +406,7 @@ D.open.forEach(o=>L.polygon(dec(o.g),{color:C_OPEN,weight:1.5,dashArray:'4 4',fi
 D.rules.filter(r=>r.zone).forEach(r=>L.circle([r.zone[0],r.zone[1]],{radius:r.zone[2],color:'#f29900',weight:1.5,dashArray:'5 5',fillColor:'#f29900',fillOpacity:.06,interactive:false}).addTo(grp.rule));
 L.marker(D.X.ngo392,{icon:PIN(C_BAN,'ban',true),title:'Ngõ 392 Phan Đình Phùng'}).bindPopup(`<h3>${esc(RULE.R6.title)}</h3><div>${esc(RULE.R6.detail)}</div><div class="mu">Vị trí ngõ gần đúng. <a href="${esc(RULE.R6.url)}" target="_blank" rel="noopener">Nguồn</a></div>`).addTo(grp.rule);
 const fly=(c,z=17.5)=>map.flyTo(c,z,{duration:.8,easeLinearity:.2});
-const flyB=b=>map.flyToBounds(b,{duration:.8,maxZoom:18,paddingTopLeft:[isMobile()?20:440,90],paddingBottomRight:[40,isMobile()?window.innerHeight*.45:100]});
+const flyB=b=>map.flyToBounds(b,{duration:.8,maxZoom:19,paddingTopLeft:[isMobile()?20:440,90],paddingBottomRight:[40,isMobile()?window.innerHeight*.45:100]});
 
 /* ---------- legend ---------- */
 $('legend').innerHTML=Object.entries(LAB).map(([k,v])=>`<div><span class="dot" style="background:${COL[k]}"></span>${esc(v)}</div>`).join('')+`<div><span class="dot" style="background:${C_OPEN}"></span>Đất trống chưa có quy định</div><div style="margin-top:4px"><span class="sgb" style="position:static;transform:none;display:inline-block">12</span> Số đoạn (phóng to để thấy)</div>`;
@@ -414,7 +422,7 @@ $('chips').innerHTML=CHIPS.map(([k,v,i,c])=>`<button class="chip" data-v="${k}" 
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;setView(b.dataset.v)});
 function setView(v){VIEW=v;try{localStorage.setItem('pdp_view',v)}catch(_){};openPanel();render();$('pbody').scrollTop=0;
  const show={lot:['tong','bai','dd'].includes(v),fuel:['tong','nl'].includes(v),ev:['tong','nl'].includes(v),dest:['tong','dd','ks'].includes(v),open:['tong','trong'].includes(v)};
- for(const k in show)show[k]?grp[k].addTo(map):grp[k].remove();if(typeof drawDest==='function')drawDest();if(v!=='dd')grp.ring.clearLayers()}
+ for(const k in show)show[k]?grp[k].addTo(map):grp[k].remove();if(typeof drawDest==='function')drawDest();if(v!=='dd'){grp.ring.clearLayers();NEAR=null}syncLines();drawSlots()}
 try{const s=localStorage.getItem('pdp_view');if(s&&CHIPS.some(c=>c[0]===s))VIEW=s}catch(_){}
 const panel=$('panel'),pt=$('ptoggle');
 function openPanel(){panel.classList.remove('off');pt.classList.remove('off');$('layers').classList.add('shift');document.body.classList.remove('sheetoff')}
@@ -482,22 +490,30 @@ map.on('click',e=>{if(!ADDING)return;ADDING=false;$('map').style.cursor='';const
  L.popup({minWidth:260}).setLatLng(e.latlng).setContent(`<h3>Thêm địa điểm</h3><div class="addf"><input id="apN" placeholder="Tên, ví dụ: Vietcombank Thái Nguyên"><select id="apC">${Object.entries(CATS).map(([k,[n]])=>`<option value="${k}">${n}</option>`).join('')}</select><button id="apOk" data-ll="${ll}">Lưu địa điểm</button></div>`).openOn(map);setTimeout(()=>$('apN')?.focus(),50)});
 document.addEventListener('click',e=>{const b=e.target.closest('#apOk');if(!b)return;const n=$('apN').value.trim();if(!n){toast('Nhập tên địa điểm');return}const c=b.dataset.ll.split(',').map(Number);POIL.push({n,cat:$('apC').value,c});savePoi();buildDest();drawDest();map.closePopup();setView('dd');showDest(DEST.length-1);toast('Đã thêm '+n)});
 /* ---------- destination analysis ---------- */
-function showDest(i){DESTI=i;if(VIEW!=='dd')setView('dd');else destBox();const d=DEST[i];
+function showDest(i){DESTI=i;FLY=true;if(VIEW!=='dd')setView('dd');else destBox();const d=DEST[i];
  drawDest();}
+let FLY=false;
 function destBox(){const d=DEST[DESTI];const f=1-OCC/100,eff=n=>Math.floor(n*f);
+ const near=[];SL.forEach(s=>{const dd=dist(s.c,d.c);if(dd<=1200)near.push({s,dd,st:stat(s.p)})});near.sort((a,b)=>a.dd-b.dd);
+ const ok=near.filter(x=>usable(x.st));const top=ok.slice(0,10);const R=top.length>=10?Math.max(50,Math.ceil(top[9].dd/10)*10):(top.length?Math.max(50,Math.ceil(top.at(-1).dd/10)*10):200);
+ NEAR={R,top,inside:near.filter(x=>x.dd<=R+3)};
  const ring=RINGS.map(r=>({r,n:0,roads:{}}));
  SL.forEach(s=>{if(!usable(stat(s.p)))return;const dd=dist(s.c,d.c);for(const o of ring)if(dd<=o.r){o.n++;o.roads[s.p.road]=(o.roads[s.p.road]||0)+1}});
  const first=ring.find(o=>eff(o.n)>=20);
  const lotsNear=LOTS.map(l=>({l,d:dist(l.c,d.c)})).filter(x=>x.d<=1000).sort((a,b)=>a.d-b.d);
- let h=`<div class="sec" style="font-size:17px">${esc(d.n)}<div class="mu" style="font-weight:400;font-size:13px">${esc(CATS[d.cat][0])} · ${esc(d.k)}</div></div>${d.loc!==undefined?`<div class="acts"><button id="delPoi" data-j="${d.loc}">Xoá địa điểm tôi thêm</button></div>`:''}<table class="r"><tr><th>Bán kính</th><th>Ô hợp lệ</th><th>Ước còn trống</th></tr>${ring.map(o=>`<tr class="${first&&o.r===first.r?'hit':''}"><td>${o.r} m</td><td>${fmt(o.n)}</td><td>${fmt(eff(o.n))}</td></tr>`).join('')}</table>`;
+ let h=`<div class="sec" style="font-size:17px">${esc(d.n)}<div class="mu" style="font-weight:400;font-size:13px">${esc(CATS[d.cat][0])} · ${esc(d.k)}</div></div>${d.loc!==undefined?`<div class="acts"><button id="delPoi" data-j="${d.loc}">Xoá địa điểm tôi thêm</button></div>`:''}
+ ${top.length>=10?`<div class="alert good">10 chỗ đỗ gần nhất nằm trong bán kính <b>${R} m</b> lúc ${hm(T)}.</div>`:`<div class="alert bad">Trong 1,2 km chỉ có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)}.</div>`}
+ ${(()=>{const g=[];top.forEach((x,n)=>{const L2=g.at(-1);if(L2&&L2.seg===x.s.p.seg&&L2.side===x.s.p.side){L2.b=n+1;L2.d2=x.dd}else g.push({seg:x.s.p.seg,side:x.s.p.side,a:n+1,b:n+1,d1:x.dd,d2:x.dd,c:x.s.c})});return g.map(o=>`<button class="row" data-go="${o.c[0]},${o.c[1]},19.25"><span class="nbl">${o.a===o.b?o.a:o.a+'–'+o.b}</span><div class="tx"><div class="t"><span>${esc(o.seg.road)}</span><em>${Math.round(o.d1)}${o.d2>o.d1+1?'–'+Math.round(o.d2):''} m</em></div><div class="s">Đoạn ${o.seg.id} · ${o.side===1?'bên phải':'bên trái'} theo hướng ${esc(o.seg.frm)} → ${esc(o.seg.to)} · ${o.b-o.a+1} ô</div></div></button>`).join('')})()}
+ <details style="margin:6px 0"><summary class="sec" style="cursor:pointer;color:var(--blue)">Sức chứa theo bán kính (cho 20 xe)</summary><table class="r"><tr><th>Bán kính</th><th>Ô hợp lệ</th><th>Ước còn trống</th></tr>${ring.map(o=>`<tr class="${first&&o.r===first.r?'hit':''}"><td>${o.r} m</td><td>${fmt(o.n)}</td><td>${fmt(eff(o.n))}</td></tr>`).join('')}</table></details>`;
  if(first){const top=Object.entries(first.roads).sort((a,b)=>b[1]-a[1]).slice(0,3);h+=`<div class="alert good">Đủ chỗ cho 20 xe trong bán kính <b>${first.r} m</b>. Nhiều ô nhất: ${top.map(([n,v])=>esc(n)+' ('+v+')').join(', ')}.</div>`}
  else{const cells={};SL.forEach(s=>{if(!usable(stat(s.p)))return;const k=Math.round(s.c[0]*KY/200)+':'+Math.round(s.c[1]*KX/200);const c=cells[k]??={n:0,la:0,lo:0,roads:{}};c.n++;c.la+=s.c[0];c.lo+=s.c[1];c.roads[s.p.road]=(c.roads[s.p.road]||0)+1});
   const sug=Object.values(cells).map(c=>({n:c.n,c:[c.la/c.n,c.lo/c.n],roads:c.roads})).filter(c=>eff(c.n)>=20).map(c=>({...c,d:dist(c.c,d.c)})).sort((a,b)=>a.d-b.d).slice(0,3);
   h+=`<div class="alert bad"><b>Lo ngại thiếu chỗ đỗ.</b> Trong 1 km chỉ ước còn ${fmt(eff(ring.at(-1).n))} chỗ lúc ${hm(T)} (cần 20). Gợi ý khu còn chỗ:</div>`+sug.map(s=>info('P',C_FREE,esc(Object.entries(s.roads).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(' / ')),'≈'+fmt(eff(s.n))+' chỗ ước còn trống',(s.d/1000).toFixed(1)+' km',`data-go="${s.c[0]},${s.c[1]},17.5"`)).join('')}
  if(lotsNear.length)h+=`<div class="note">Bãi đỗ trong 1 km (chưa tính vào bảng vì chưa có số chỗ): ${lotsNear.map(x=>esc(x.l.n)+' – '+Math.round(x.d)+' m').join('; ')}.</div>`;
  $('destBox').innerHTML=h;
- grp.ring.clearLayers();RINGS.forEach(r=>L.circle(d.c,{radius:r,color:C_DEST,weight:first&&r===first.r?2.5:1,opacity:first&&r===first.r?1:.55,dashArray:first&&r===first.r?null:'2 6',fillColor:C_DEST,fillOpacity:first&&r===first.r?.06:0,interactive:false}).addTo(grp.ring));
- flyB(L.latLng(d.c).toBounds(first?Math.max(first.r*2.4,260):2200))}
+ grp.ring.clearLayers();const ct=CATS[d.cat][1];L.circle(d.c,{radius:R,color:ct,weight:2.5,fillColor:ct,fillOpacity:.07,interactive:false}).addTo(grp.ring);
+ L.marker(L.latLng(d.c[0]+R/KY,d.c[1]),{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rlab" style="background:${ct}">${R} m · 10 chỗ</div>`}),interactive:false}).addTo(grp.ring);
+ drawSlots();if(FLY){FLY=false;flyB(L.latLng(d.c).toBounds(R*2.3))}}
 
 /* ---------- search ---------- */
 const IDX=[...[...new Set(P.map(p=>p.road))].map(n=>({t:n,s:'Tuyến phố',k:'road',c:COL.free,go:()=>zoomRoad(n)})),
@@ -536,7 +552,7 @@ const now=()=>{const n=new Date();return n.getHours()*60+Math.floor(n.getMinutes
 $('nowBtn').onclick=()=>{setT(now());toast('Đã về giờ hiện tại')};
 
 setBase(BK);drawBadges();
-setView(VIEW);
+setView(VIEW);syncLines();
 if(isMobile())closePanel();
 setT(now());
 }
