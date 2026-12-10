@@ -308,7 +308,7 @@ let SURVL={};try{SURVL=JSON.parse(localStorage.getItem('pdp_survey')||'{}')}catc
 const saveL=()=>{try{localStorage.setItem('pdp_survey',JSON.stringify(SURVL))}catch(_){}};
 const surv=id=>SURVL[id]||SURV0[id]||null;
 const svState=id=>{const v=surv(id);return!v?'none':v.st==='ok'?'ok':v.st};
-const SL=[];P.forEach(p=>p.pts.forEach((c,k)=>SL.push({c,p,k,i:SL.length})));
+const SL=[];P.forEach(p=>{p.i0=SL.length;p.pts.forEach((c,k)=>SL.push({c,p,k,i:SL.length}))});
 let T=0,VIEW='tong',DESTI=null,KSF='all',DAY=(new Date().getDay()+6)%7;
 /* ---------- occupancy model (giả định) ---------- */
 const H=(d,rs)=>{const a=Array(48).fill(d);rs.forEach(([s,e,v])=>{for(let i=Math.round(s*2);i<Math.round(e*2);i++)a[i]=v});return a};
@@ -325,9 +325,17 @@ const DAYN=['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ n
 const dk=d=>d===6?'sun':d===5?'sat':'wd';
 const pv=(cat,t=T,d=DAY)=>PROF[cat][dk(d)][Math.min(47,Math.floor(t/30))];
 const wt=dd=>dd<=80?1:Math.max(0,1-(dd-80)/170);
-let SLN=[];function nearPois(){SLN=SL.map(s=>{const a=[];DEST.forEach(d=>{const dd=dist(s.c,d.c);if(dd<250)a.push([d.cat,wt(dd)])});return a})}
-function occAt(i,t=T,d=DAY){const b=pv('base',t,d);let o=b;for(const[c,w]of SLN[i]){const v=b+(pv(c,t,d)-b)*w;if(v>o)o=v}return o}
-function occPt(c,t=T,d=DAY){const b=pv('base',t,d);let o=b;DEST.forEach(x=>{const dd=dist(c,x.c);if(dd<250){const v=b+(pv(x.cat,t,d)-b)*wt(dd);if(v>o)o=v}});return o}
+let SLN=[],SLB=[];
+const RUSH=t=>(t>=390&&t<480)||(t>=990&&t<1110);
+const BIG=new Set(['trunk','primary','secondary']);
+function nearPois(){SLN=[];SLB=[];SL.forEach(s=>{const a=[];let md=1e9;DEST.forEach(d=>{const dd=dist(s.c,d.c);if(dd<md)md=dd;if(dd<250)a.push([d.cat,wt(dd)])});SLN.push(a);
+ const big=BIG.has(s.p.seg.h)&&s.p.base!=='small',small=s.p.base==='small'||s.p.seg.h==='residential';
+ SLB.push(big?(md<=300?'bigNear':'bigFar'):small?(md>400?'alleyFar':'alley'):'mid')})}
+// nền cho đường thường (không gần điểm đặc biệt)
+function baseOcc(i,t=T){const c=SLB[i],r=RUSH(t),day=t>=360&&t<1320;
+ if(c==='bigNear')return .5;if(c==='alleyFar')return .25;if(c==='alley')return r?.4:.3;return day?.3:.25}
+function occAt(i,t=T,d=DAY){const b=baseOcc(i,t);let o=b;for(const[c,w]of SLN[i]){const v=b+(pv(c,t,d)-b)*w;if(v>o)o=v}return o}
+function occPt(c,t=T,d=DAY){const b=.3;let o=b;DEST.forEach(x=>{const dd=dist(c,x.c);if(dd<250){const v=b+(pv(x.cat,t,d)-b)*wt(dd);if(v>o)o=v}});return o}
 const inWin=(w,t)=>w.some(([a,b])=>t>=a&&t<b);
 function stat(p,t=T){const v=surv(p.seg.id);if(v){if(v.st==='ok')return'allow';if(v.side&&v.side!==p.side)return'allow';if(v.st==='ban')return'ban';return inWin(v.win,t)?'bantime':'allow'}let tb=false;for(const id of p.rids){const r=RULE[id];if(r.kind==='ban')return'ban';if(r.kind==='bantime'&&inWin(r.win,t))tb=true}return tb?'bantime':p.base}
 const usable=s=>s==='allow'||s==='free'||s==='small';
@@ -422,7 +430,7 @@ function showBlk(b,ll){if(hovB===b&&hlL.getLayers().length)return;clearBlk(true)
  L.polyline(b.g,{color:'#1a73e8',weight:10,opacity:.35,lineCap:'round',interactive:false}).addTo(hlL);
  L.polyline(b.seg.g,{color:'#1a73e8',weight:3,opacity:.6,dashArray:'2 6',interactive:false}).addTo(hlL);
  const st=svState(b.seg.id);L.marker(b.seg.mid,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="sgb ${st}" style="font-size:12.5px;height:24px;line-height:20px">${b.seg.id}</div>`}),interactive:false,zIndexOffset:1200}).addTo(hlL);
- let ok=0;const oc=occPt(b.g[Math.floor(b.g.length/2)]);b.ps.forEach(p=>{const s=stat(p);if(usable(s))ok+=p.pts.length;p.pts.forEach((c,k)=>L.polygon(rect(c,dirAt(p,k)),{color:'#202124',weight:1.2,fillColor:COL[s],fillOpacity:.95,interactive:false}).addTo(hlL))});
+ let ok=0,fr=0;b.ps.forEach(p=>{if(usable(stat(p))){ok+=p.pts.length;for(let k=0;k<p.pts.length;k++)fr+=1-occAt(p.i0+k)}});const oc=ok?1-fr/ok:0;b.ps.forEach(p=>{const s=stat(p);p.pts.forEach((c,k)=>L.polygon(rect(c,dirAt(p,k)),{color:'#202124',weight:1.2,fillColor:COL[s],fillOpacity:.95,interactive:false}).addTo(hlL))});
  hlTip=L.tooltip({sticky:true,direction:'top',offset:[0,-10],className:'htip',opacity:1}).setLatLng(ll).setContent(`<b>Đoạn ${b.seg.id} · ${esc(b.seg.road)}</b><span>Từ ${esc(b.fa)} đến ${esc(b.fb)} · ${fmt(Math.round(b.len))} m</span><span style="color:var(--ink);margin-top:3px"><b style="display:inline;color:${ok?COL.allow:COL.ban}">${fmt(ok)}</b> / ${fmt(b.n)} ô đỗ hợp lệ lúc ${hm(T)} ${DAYN[DAY]}</span>${ok?`<span>Ước ~${Math.round(oc*100)}% đã có xe → còn ~${Math.round(ok*(1-oc))} chỗ</span>`:''}`).addTo(hlL)}
 function clearBlk(keep){hlL.clearLayers();hlTip=null;hovB=null;if(!keep)pinB=null}
 map.on('popupclose',()=>{pinB=null;clearBlk()});
@@ -501,7 +509,7 @@ function render(){
   <div class="acts"><button id="addPoi">＋ Thêm địa điểm còn thiếu</button>${POIL.length?`<button class="pri" id="cpBtn">Sao chép gửi Claude (${POIL.length+Object.keys(SURVL).length})</button>`:''}</div><div id="cpBox"></div>`;
   let lc='';DEST.map((d,i)=>[d,i]).filter(([d])=>DCAT==='all'||d.cat===DCAT).sort((a,b)=>Object.keys(CATS).indexOf(a[0].cat)-Object.keys(CATS).indexOf(b[0].cat)||a[0].n.localeCompare(b[0].n,'vi')).forEach(([d,i])=>{if(d.cat!==lc&&DCAT==='all'){h+=`<div class="rd">${CATS[d.cat][0]}</div>`;lc=d.cat}const cp=caps[i];
    h+=info(CATS[d.cat][2],CATS[d.cat][1],esc(d.n),esc(d.k),cp?`<span class="pill" style="background:${cp<=300?'#188038':'#e37400'}">${cp} m</span>`:'<span class="pill" style="background:#d93025">thiếu chỗ</span>',`data-dest="${i}"`)})}
- if(VIEW==='nguon'){head('Cách tính & nguồn','Bản dựng thử từ nguồn công khai, chưa phải dữ liệu chính thức');h=`<div class="note">Đường lấy từ OpenStreetMap (09/12/2026), cắt theo ranh giới phường mới. Mỗi tuyến có tên chia đoạn giữa các giao lộ; trừ 10 m mỗi đầu (luật cấm đỗ trong 5 m từ mép giao lộ), trừ 15% cho cổng và lối ra vào, rồi chia ô 6 m. Đường hai chiều cấp chính, phụ tính 2 bên; phố nhỏ và đường một chiều tính 1 bên. Đường nhỏ chưa tên tính 1 bên, trừ 40%.</div><div class="note">Mức đông (bao nhiêu % ô đã có xe) là <b>giả định theo kinh nghiệm</b>, không phải số đo: mỗi loại địa điểm có lịch đông riêng theo giờ và ngày (trường học đông giờ đưa đón, chợ đông sáng sớm – trưa – tan tầm, khu vui chơi đông cuối tuần và vắng tối Chủ nhật, cơ quan – ngân hàng đông giờ hành chính, nhà hàng đông bữa trưa – tối, khu dân cư đông ban đêm). Ảnh hưởng mạnh trong 80 m quanh địa điểm, giảm dần đến 250 m. Khi có số liệu thực tế (khảo sát, camera) có thể thay bằng số đo.</div>`+
+ if(VIEW==='nguon'){head('Cách tính & nguồn','Bản dựng thử từ nguồn công khai, chưa phải dữ liệu chính thức');h=`<div class="note">Đường lấy từ OpenStreetMap (09/12/2026), cắt theo ranh giới phường mới. Mỗi tuyến có tên chia đoạn giữa các giao lộ; trừ 10 m mỗi đầu (luật cấm đỗ trong 5 m từ mép giao lộ), trừ 15% cho cổng và lối ra vào, rồi chia ô 6 m. Đường hai chiều cấp chính, phụ tính 2 bên; phố nhỏ và đường một chiều tính 1 bên. Đường nhỏ chưa tên tính 1 bên, trừ 40%.</div><div class="note">Mức đông (bao nhiêu % ô đã có xe) là <b>giả định theo kinh nghiệm</b>, không phải số đo: mỗi loại địa điểm có lịch đông riêng theo giờ và ngày (trường học đông giờ đưa đón, chợ đông sáng sớm – trưa – tan tầm, khu vui chơi đông cuối tuần và vắng tối Chủ nhật, cơ quan – ngân hàng đông giờ hành chính, nhà hàng đông bữa trưa – tối, đường thường: đường lớn gần khu đông người 50%, ngõ nhỏ 30% (giờ đi lại nhiều 40%), ngõ xa khu trung tâm 25%, đường khác 25–30%). Ảnh hưởng mạnh trong 80 m quanh địa điểm, giảm dần đến 250 m. Khi có số liệu thực tế (khảo sát, camera) có thể thay bằng số đo.</div>`+
   [...new Map(D.rules.filter(r=>r.url).map(r=>[r.url,r.src])).entries()].concat([['https://baothainguyen.vn/xa-hoi/202501/thieu-cho-do-o-to-chuyen-khong-nho-70103f4','Báo Thái Nguyên – 23 tuyến phố được đỗ lòng đường'],['https://thainguyen.gov.vn/tin-hoat-dong-cua-don-vi/phuong-phan-dinh-phung-trien-khai-ke-vach-son-bo-tri-loi-di-bo-va-vi-tri-do-xe-tren-cac-tuyen-pho-chinh-272405','Cổng TTĐT tỉnh – kẻ vạch vị trí đỗ xe (6/2026)'],['https://baolaocai.vn/gia-xang-dau-hom-nay-612-dau-the-gioi-giam-xang-e5-con-17840-donglit-post916234.html','Bảng giá Petrolimex từ 3/12/2026'],['https://evcs.vn/tram-sac-vinfast-vincom-plaza-thai-nguyen-ham-b1-c.tng0005.html','EVCS – trạm sạc Vincom Plaza'],['https://news.tuoitre.vn/vietnam-moves-to-standardize-ev-charging-infrastructure-103260729122701001.htm','Tuổi Trẻ News – giá sạc V-Green'],['https://www.openstreetmap.org/relation/19428379','OpenStreetMap – ranh giới phường']]).map(([u,s])=>info('road','#5f6368',`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s)}</a>`,'')).join('')}
  $('pbody').innerHTML=h;
  if(VIEW==='dd'&&DESTI!==null)destBox()}
