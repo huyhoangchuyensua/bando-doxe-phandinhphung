@@ -176,6 +176,9 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .lbl{background:none;border:0;box-shadow:none;color:light-dark(#5f6368,#bdc1c6);font-size:11px;font-weight:500;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
 .lbl::before{display:none}
+.leaflet-tooltip.htip{background:var(--bg);color:var(--ink);border:0;border-radius:10px;box-shadow:var(--sh2);padding:7px 11px;font:13px/1.35 Roboto,Arial,sans-serif;max-width:260px;white-space:normal;width:max-content;animation:pop .12s ease-out}
+.leaflet-tooltip.htip b{display:block;font-weight:500;font-size:13.5px}.leaflet-tooltip.htip span{display:block;color:var(--mute);font-size:12px;margin-top:1px}
+.leaflet-tooltip-top.htip::before{border-top-color:var(--bg)}
 .nb{position:absolute;transform:translate(-50%,-50%);width:17px;height:17px;border-radius:50%;background:#202124;color:#fff;font:700 10px/13px Roboto,Arial;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .nbl{display:inline-grid;place-items:center;min-width:28px;padding:0 6px;border-radius:14px!important;height:28px;border-radius:50%;background:#202124;color:#fff;font-weight:700;font-size:13px;flex:none}
 .rlab{position:absolute;transform:translate(-50%,-130%);white-space:nowrap;color:#fff;font:500 12px Roboto,Arial;padding:3px 10px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
@@ -395,12 +398,13 @@ const evPop=e=>`<h3>${esc(e.n)}</h3><div>${esc(e.ports)}</div><div class="mu">${
 const lotPop=l=>`<h3>${esc(l.n)}</h3><span class="badge" style="background:${l.k==='free'?C_FREE:C_LOT}">${l.k==='free'?'Không thu phí':'Thu phí'}</span><div style="margin-top:6px">${esc(l.fee)}</div>`;
 function openTitle(o){return o.t==='parking'?(o.name||'Bãi xe nội bộ (OSM)'):o.t==='construction'?'Khu đất đang xây dựng':o.t==='park'?'Công viên / cây xanh':'Khu đất trống / bãi cỏ'}
 const openPop=o=>`<h3>${esc(openTitle(o))}</h3><div>≈ ${fmt(o.area)} m² · sức chứa lý thuyết ≈ <b>${fmt(o.slots)}</b> ô tô</div><div class="mu" style="margin-top:6px">Chưa có văn bản cho phép hay cấm đỗ. Có thể là đất tư nhân, cơ quan hoặc công viên – hỏi đơn vị quản lý trước khi đỗ.</div>`;
+function tip(m,n,sub,big){m.bindTooltip(`<b>${esc(n)}</b>${sub?`<span>${esc(sub)}</span>`:''}`,{direction:'top',offset:[0,big===false?-8:-38],className:'htip',opacity:1})}
 const MK={lot:[],fuel:[],ev:[],dest:[]};
-LOTS.forEach(l=>MK.lot.push(L.marker(l.c,{icon:PIN(l.k==='free'?C_FREE:C_LOT,'P'),title:l.n}).bindPopup(lotPop(l)).addTo(grp.lot)));
-FUEL.forEach(f=>MK.fuel.push(L.marker(f.c,{icon:PIN(C_FUEL,'fuel',f.acc!=='OSM'),title:f.n}).bindPopup(fuelPop(f),{maxWidth:300}).addTo(grp.fuel)));
-EV.forEach(e=>MK.ev.push(L.marker(e.c,{icon:PIN(C_EV,'ev'),title:e.n}).bindPopup(evPop(e),{maxWidth:300}).addTo(grp.ev)));
+LOTS.forEach(l=>{const m=L.marker(l.c,{icon:PIN(l.k==='free'?C_FREE:C_LOT,'P')}).bindPopup(lotPop(l));tip(m,l.n,l.k==='free'?'Bãi đỗ · không thu phí':'Bãi đỗ · thu phí');MK.lot.push(m.addTo(grp.lot))});
+FUEL.forEach(f=>{const m=L.marker(f.c,{icon:PIN(C_FUEL,'fuel',f.acc!=='OSM')}).bindPopup(fuelPop(f),{maxWidth:300});tip(m,f.n,'Cây xăng · E5 RON92 '+fmt(FUEL_PRICE.rows[2][1])+' đ/l');MK.fuel.push(m.addTo(grp.fuel))});
+EV.forEach(e=>{const m=L.marker(e.c,{icon:PIN(C_EV,'ev')}).bindPopup(evPop(e),{maxWidth:300});tip(m,e.n,'Trạm sạc · 3.858 đ/kWh');MK.ev.push(m.addTo(grp.ev))});
 const DOT=(bg)=>L.divIcon({className:'',iconSize:[14,14],iconAnchor:[7,7],html:`<div class="pdot" style="background:${bg}"></div>`});
-function drawDest(){grp.dest.clearLayers();MK.dest=[];const big=map.getZoom()>=14.75;DEST.forEach((d,i)=>{const ct=CATS[d.cat];const show=VIEW!=='dd'||DCAT==='all'||DCAT===d.cat;const m=L.marker(d.c,{icon:big?PIN(ct[1],ct[2],d.loc!==undefined):DOT(ct[1]),title:d.n,zIndexOffset:i===DESTI?1000:0}).on('click',()=>showDest(i));MK.dest.push(m);if(show)m.addTo(grp.dest)})}
+function drawDest(){grp.dest.clearLayers();MK.dest=[];const big=map.getZoom()>=14.75;DEST.forEach((d,i)=>{const ct=CATS[d.cat];const show=VIEW!=='dd'||DCAT==='all'||DCAT===d.cat;const m=L.marker(d.c,{icon:big?PIN(ct[1],ct[2],d.loc!==undefined):DOT(ct[1]),zIndexOffset:i===DESTI?1000:0}).on('click',()=>showDest(i));tip(m,d.n,ct[0]+(d.k&&d.k!==ct[0]?' · '+d.k:''),big);MK.dest.push(m);if(show)m.addTo(grp.dest)})}
 drawDest();map.on('zoomend',()=>{const b=map.getZoom()>=14.75;if(b!==drawDest._b){drawDest._b=b;drawDest()}});drawDest._b=map.getZoom()>=14.75;
 D.open.forEach(o=>L.polygon(dec(o.g),{color:C_OPEN,weight:1.5,dashArray:'4 4',fillColor:C_OPEN,fillOpacity:.14}).bindPopup(openPop(o)).addTo(grp.open));
 D.rules.filter(r=>r.zone).forEach(r=>L.circle([r.zone[0],r.zone[1]],{radius:r.zone[2],color:'#f29900',weight:1.5,dashArray:'5 5',fillColor:'#f29900',fillOpacity:.06,interactive:false}).addTo(grp.rule));
