@@ -361,7 +361,7 @@ function drawSlots(){slotL.clearLayers();
  if(NEAR&&VIEW==='dd'){const tp=new Set(NEAR.top.map(x=>x.s));NEAR.inside.forEach(({s,st})=>slotRect(s.p,s.k,st,tp.has(s)?{color:'#202124',weight:2}:null).addTo(slotL));(NEAR.gr||[]).forEach((x,n)=>L.marker(x.c,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="nb">${n+1}</div>`}),interactive:false,zIndexOffset:900}).addTo(slotL));return}
  if(!LINEV.includes(VIEW)||map.getZoom()<17.5)return;const bb=map.getBounds().pad(.15);
  P.forEach(p=>{if(!p.pts.some(c=>bb.contains(c)))return;const s=stat(p);p.pts.forEach((c,k)=>{if(bb.contains(c))slotRect(p,k,s).addTo(slotL)})})}
-function syncLines(){const on=LINEV.includes(VIEW);[casL,pieceL].forEach(g=>on?g.addTo(map):g.remove());segL.addTo(map);VIEW==='cam'?grp.rule.addTo(map):grp.rule.remove()}
+function syncLines(){const on=LINEV.includes(VIEW);[casL,pieceL].forEach(g=>on?g.addTo(map):g.remove());segL.remove();VIEW==='cam'?grp.rule.addTo(map):grp.rule.remove()}
 function paint(){const w=lineW();P.forEach((p,i)=>{lines[i].setStyle({color:COL[stat(p)],weight:w,opacity:w?1:0});cas[i].setStyle({weight:w?w+3:0,opacity:w?.9:0})});drawSlots()}
 let mvT=null;map.on('zoomend',()=>{syncLbl();paint()});map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(drawSlots,60)});
 const sideTx=(sg,sd)=>sd===1?`bên phải (hướng ${sg.frm} → ${sg.to})`:sd===-1?`bên trái (hướng ${sg.frm} → ${sg.to})`:'cả 2 bên';
@@ -386,7 +386,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');if(!
   SURVL[id]=o}
  saveL();map.closePopup();paint();drawBadges();render();toast(st==='clear'?`Đã xoá kết quả đoạn ${id}`:`Đã ghi đoạn ${id}: ${svDesc(curSeg,SURVL[id])}`)});
 /* ---------- segment number badges ---------- */
-const segL=L.layerGroup().addTo(map);
+const segL=L.layerGroup();
 function drawBadges(){segL.clearLayers();if(map.getZoom()<15)return;const bb=map.getBounds().pad(.1);
  SEG.forEach(sg=>{if(!bb.contains(sg.mid))return;if(sg.base==='small'&&map.getZoom()<16.5)return;const st=svState(sg.id),loc=!!SURVL[sg.id];L.marker(sg.mid,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="sgb ${st}${loc?' loc':''}">${sg.id}</div>`}),zIndexOffset:500,keyboard:false}).on('click',()=>openSeg(sg,sg.mid)).addTo(segL)})}
 map.on('moveend zoomend',drawBadges);
@@ -397,6 +397,8 @@ function syncHit(){map.getZoom()>=15?hitL.addTo(map):hitL.remove()}map.on('zoome
 let hlTip=null;
 function showBlk(b,ll){if(hovB===b&&hlL.getLayers().length)return;clearBlk(true);hovB=b;
  L.polyline(b.g,{color:'#1a73e8',weight:10,opacity:.35,lineCap:'round',interactive:false}).addTo(hlL);
+ L.polyline(b.seg.g,{color:'#1a73e8',weight:3,opacity:.6,dashArray:'2 6',interactive:false}).addTo(hlL);
+ const st=svState(b.seg.id);L.marker(b.seg.mid,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="sgb ${st}" style="font-size:12.5px;height:24px;line-height:20px">${b.seg.id}</div>`}),interactive:false,zIndexOffset:1200}).addTo(hlL);
  let ok=0;b.ps.forEach(p=>{const s=stat(p);if(usable(s))ok+=p.pts.length;p.pts.forEach((c,k)=>L.polygon(rect(c,dirAt(p,k)),{color:'#202124',weight:1.2,fillColor:COL[s],fillOpacity:.95,interactive:false}).addTo(hlL))});
  hlTip=L.tooltip({sticky:true,direction:'top',offset:[0,-10],className:'htip',opacity:1}).setLatLng(ll).setContent(`<b>Đoạn ${b.seg.id} · ${esc(b.seg.road)}</b><span>Từ ${esc(b.fa)} đến ${esc(b.fb)} · ${fmt(Math.round(b.len))} m</span><span style="color:var(--ink);margin-top:3px"><b style="display:inline;color:${ok?COL.allow:COL.ban}">${fmt(ok)}</b> / ${fmt(b.n)} ô đỗ dùng được lúc ${hm(T)}</span>`).addTo(hlL)}
 function clearBlk(keep){hlL.clearLayers();hlTip=null;hovB=null;if(!keep)pinB=null}
