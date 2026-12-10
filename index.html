@@ -109,7 +109,8 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 <style>
 .timebar{left:50%;transform:translateX(-50%);bottom:20px;width:min(560px,calc(100% - 860px + 400px));min-width:380px;background:var(--bg);border-radius:28px;box-shadow:var(--sh2);display:flex;align-items:center;gap:12px;padding:8px 10px 8px 18px;height:56px;margin-left:208px}
 .timebar .tl{font-weight:500;font-size:18px;font-variant-numeric:tabular-nums;width:52px}
-.timebar .tag{font-size:12px;color:var(--mute);width:84px;line-height:1.2}
+.timebar .tag{font-size:12px;color:var(--mute);width:78px;line-height:1.2}
+@media(max-width:1200px){.timebar .tag{display:none}}
 .timebar .tag.peak{color:#e37400;font-weight:500}
 .timebar input{flex:1;accent-color:#1a73e8;height:32px}
 .nowbtn{border:0;background:light-dark(#e8f0fe,#394457);color:light-dark(#1967d2,#a8c7fa);border-radius:18px;height:36px;padding:0 14px;font-weight:500;white-space:nowrap}
@@ -139,7 +140,7 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 </style>
 <div class="ui timebar" id="timebar">
   <svg viewBox="0 0 24 24" width="22" height="22" fill="#5f6368" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z"/></svg>
-  <div class="tl" id="tl">--:--</div><div class="tag" id="ttag"></div>
+  <select id="day" aria-label="Chọn ngày trong tuần" class="daysel"></select><div class="tl" id="tl">--:--</div><div class="tag" id="ttag"></div>
   <input id="tslider" type="range" min="0" max="1425" step="15" aria-label="Chọn giờ xem">
   <button class="nowbtn" id="nowBtn">Bây giờ</button>
 </div>
@@ -176,6 +177,10 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .lbl{background:none;border:0;box-shadow:none;color:light-dark(#5f6368,#bdc1c6);font-size:11px;font-weight:500;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff}
 .lbl::before{display:none}
+.daysel{border:0;background:var(--hover);border-radius:16px;height:36px;padding:0 10px;font-weight:500;font-size:14px;color:var(--ink)}
+.pt{margin:6px 20px 4px;padding:10px 12px;border-radius:12px;background:var(--hover)}.pth{font-size:12.5px;color:var(--mute);margin-bottom:6px}
+.ptb{display:flex;align-items:flex-end;gap:2px;height:64px}.ptb i{flex:1;background:light-dark(#8ab4f8,#5b7fbf);border-radius:2px 2px 0 0;transition:height .3s}.ptb i.cur{background:#d93025}
+.ptx{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:3px;padding:0 2%}
 .leaflet-tooltip.htip{background:var(--bg);color:var(--ink);border:0;border-radius:10px;box-shadow:var(--sh2);padding:7px 11px;font:13px/1.35 Roboto,Arial,sans-serif;max-width:260px;white-space:normal;width:max-content;animation:pop .12s ease-out}
 .leaflet-tooltip.htip b{display:block;font-weight:500;font-size:13.5px}.leaflet-tooltip.htip span{display:block;color:var(--mute);font-size:12px;margin-top:1px}
 .leaflet-tooltip-top.htip::before{border-top-color:var(--bg)}
@@ -303,8 +308,26 @@ let SURVL={};try{SURVL=JSON.parse(localStorage.getItem('pdp_survey')||'{}')}catc
 const saveL=()=>{try{localStorage.setItem('pdp_survey',JSON.stringify(SURVL))}catch(_){}};
 const surv=id=>SURVL[id]||SURV0[id]||null;
 const svState=id=>{const v=surv(id);return!v?'none':v.st==='ok'?'ok':v.st};
-const SL=[];P.forEach(p=>p.pts.forEach((c,k)=>SL.push({c,p,k})));
-let T=0,OCC=50,VIEW='tong',DESTI=null,KSF='all';
+const SL=[];P.forEach(p=>p.pts.forEach((c,k)=>SL.push({c,p,k,i:SL.length})));
+let T=0,VIEW='tong',DESTI=null,KSF='all',DAY=(new Date().getDay()+6)%7;
+/* ---------- occupancy model (giả định) ---------- */
+const H=(d,rs)=>{const a=Array(48).fill(d);rs.forEach(([s,e,v])=>{for(let i=Math.round(s*2);i<Math.round(e*2);i++)a[i]=v});return a};
+const PROF={
+ base:{wd:H(.35,[[0,6,.7],[6,7.5,.55],[18.5,24,.65]]),sat:H(.45,[[0,7,.7],[19,24,.65]]),sun:H(.45,[[0,7,.7],[19,24,.65]])},
+ edu:{wd:H(.1,[[6.5,7.5,.85],[7.5,10.75,.35],[10.75,11.75,.8],[11.75,13,.3],[13,14,.6],[14,16.5,.35],[16.5,17.75,.85],[17.75,19,.3]]),sat:H(.1,[[7,11.5,.3]]),sun:H(.05,[])},
+ shop:{wd:H(.15,[[5.5,8,.75],[8,10.5,.55],[10.5,12.5,.7],[12.5,16.5,.45],[16.5,19.5,.85],[19.5,21.5,.6],[21.5,22.5,.3]]),sat:H(.15,[[5.5,8,.75],[8,16.5,.65],[16.5,21.5,.9],[21.5,22.5,.4]]),sun:H(.15,[[5.5,8,.7],[8,16.5,.7],[16.5,20,.85],[20,22,.45]])},
+ cult:{wd:H(.1,[[8,17,.35],[17,22,.55]]),sat:H(.1,[[8,11,.5],[11,17,.7],[17,22.5,.9]]),sun:H(.1,[[8,11,.6],[11,17,.75],[17,20,.6],[20,22,.3]])},
+ med:{wd:H(.25,[[5.5,11,.9],[11,13,.6],[13,16.5,.75],[16.5,18.5,.5]]),sat:H(.25,[[6,11.5,.65],[11.5,17,.4]]),sun:H(.25,[[7,17,.4]])},
+ gov:{wd:H(.05,[[7.25,11.5,.75],[11.5,13.25,.3],[13.25,17,.7]]),sat:H(.05,[]),sun:H(.05,[])},
+ bank:{wd:H(.05,[[8,11.5,.65],[13.5,16.5,.6]]),sat:H(.05,[[8,11.5,.4]]),sun:H(.05,[])},
+ food:{wd:H(.15,[[6,8.5,.4],[11,13.5,.75],[17.5,21,.85],[21,22.5,.5]]),sat:H(.2,[[6,9,.5],[11,14,.8],[17,22,.95],[22,23,.6]]),sun:H(.2,[[6,9,.5],[11,14,.85],[17,21,.8],[21,22,.4]])}};
+const DAYN=['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'];
+const dk=d=>d===6?'sun':d===5?'sat':'wd';
+const pv=(cat,t=T,d=DAY)=>PROF[cat][dk(d)][Math.min(47,Math.floor(t/30))];
+const wt=dd=>dd<=80?1:Math.max(0,1-(dd-80)/170);
+let SLN=[];function nearPois(){SLN=SL.map(s=>{const a=[];DEST.forEach(d=>{const dd=dist(s.c,d.c);if(dd<250)a.push([d.cat,wt(dd)])});return a})}
+function occAt(i,t=T,d=DAY){const b=pv('base',t,d);let o=b;for(const[c,w]of SLN[i]){const v=b+(pv(c,t,d)-b)*w;if(v>o)o=v}return o}
+function occPt(c,t=T,d=DAY){const b=pv('base',t,d);let o=b;DEST.forEach(x=>{const dd=dist(c,x.c);if(dd<250){const v=b+(pv(x.cat,t,d)-b)*wt(dd);if(v>o)o=v}});return o}
 const inWin=(w,t)=>w.some(([a,b])=>t>=a&&t<b);
 function stat(p,t=T){const v=surv(p.seg.id);if(v){if(v.st==='ok')return'allow';if(v.side&&v.side!==p.side)return'allow';if(v.st==='ban')return'ban';return inWin(v.win,t)?'bantime':'allow'}let tb=false;for(const id of p.rids){const r=RULE[id];if(r.kind==='ban')return'ban';if(r.kind==='bantime'&&inWin(r.win,t))tb=true}return tb?'bantime':p.base}
 const usable=s=>s==='allow'||s==='free'||s==='small';
@@ -399,8 +422,8 @@ function showBlk(b,ll){if(hovB===b&&hlL.getLayers().length)return;clearBlk(true)
  L.polyline(b.g,{color:'#1a73e8',weight:10,opacity:.35,lineCap:'round',interactive:false}).addTo(hlL);
  L.polyline(b.seg.g,{color:'#1a73e8',weight:3,opacity:.6,dashArray:'2 6',interactive:false}).addTo(hlL);
  const st=svState(b.seg.id);L.marker(b.seg.mid,{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="sgb ${st}" style="font-size:12.5px;height:24px;line-height:20px">${b.seg.id}</div>`}),interactive:false,zIndexOffset:1200}).addTo(hlL);
- let ok=0;b.ps.forEach(p=>{const s=stat(p);if(usable(s))ok+=p.pts.length;p.pts.forEach((c,k)=>L.polygon(rect(c,dirAt(p,k)),{color:'#202124',weight:1.2,fillColor:COL[s],fillOpacity:.95,interactive:false}).addTo(hlL))});
- hlTip=L.tooltip({sticky:true,direction:'top',offset:[0,-10],className:'htip',opacity:1}).setLatLng(ll).setContent(`<b>Đoạn ${b.seg.id} · ${esc(b.seg.road)}</b><span>Từ ${esc(b.fa)} đến ${esc(b.fb)} · ${fmt(Math.round(b.len))} m</span><span style="color:var(--ink);margin-top:3px"><b style="display:inline;color:${ok?COL.allow:COL.ban}">${fmt(ok)}</b> / ${fmt(b.n)} ô đỗ dùng được lúc ${hm(T)}</span>`).addTo(hlL)}
+ let ok=0;const oc=occPt(b.g[Math.floor(b.g.length/2)]);b.ps.forEach(p=>{const s=stat(p);if(usable(s))ok+=p.pts.length;p.pts.forEach((c,k)=>L.polygon(rect(c,dirAt(p,k)),{color:'#202124',weight:1.2,fillColor:COL[s],fillOpacity:.95,interactive:false}).addTo(hlL))});
+ hlTip=L.tooltip({sticky:true,direction:'top',offset:[0,-10],className:'htip',opacity:1}).setLatLng(ll).setContent(`<b>Đoạn ${b.seg.id} · ${esc(b.seg.road)}</b><span>Từ ${esc(b.fa)} đến ${esc(b.fb)} · ${fmt(Math.round(b.len))} m</span><span style="color:var(--ink);margin-top:3px"><b style="display:inline;color:${ok?COL.allow:COL.ban}">${fmt(ok)}</b> / ${fmt(b.n)} ô đỗ hợp lệ lúc ${hm(T)} ${DAYN[DAY]}</span>${ok?`<span>Ước ~${Math.round(oc*100)}% đã có xe → còn ~${Math.round(ok*(1-oc))} chỗ</span>`:''}`).addTo(hlL)}
 function clearBlk(keep){hlL.clearLayers();hlTip=null;hovB=null;if(!keep)pinB=null}
 map.on('popupclose',()=>{pinB=null;clearBlk()});
 function zoomSeg(id){const sg=SEGI[id];if(!sg)return;flyB(L.latLngBounds(sg.g));setTimeout(()=>openSeg(sg,sg.mid),850)}
@@ -457,7 +480,7 @@ function render(){
  document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===VIEW));
  const c=cnt(),R=byRoad();let h='';
  if(VIEW==='tong'){head(`${fmt(c.allow+c.free+c.small)} ô đỗ dùng được lúc ${hm(T)}`,`Phường Phan Đình Phùng · ${fmt(SL.length)} ô lý thuyết trên ${fmt(new Set(P.map(p=>p.road)).size)} tuyến phố`);
-  h=`<div class="stats"><div class="stat"><b style="color:${COL.allow}">${fmt(c.allow)}</b><span>Được đỗ – có căn cứ</span></div><div class="stat"><b style="color:${COL.free}">${fmt(c.free)}</b><span>Chưa có quy định riêng</span></div><div class="stat"><b style="color:${COL.bantime}">${fmt(c.bantime)}</b><span>Đang trong giờ cấm</span></div><div class="stat"><b style="color:${COL.ban}">${fmt(c.ban)}</b><span>Cấm cả ngày</span></div></div><div class="note">${fmt(c.small)} ô trên đường nhỏ chưa có tên (chưa rõ bề rộng – cần kiểm tra). ${fmt(c.check)} ô trên quốc lộ, trục chính không tính vào sức chứa. Đây là sức chứa lý thuyết – chưa có cảm biến xe thực tế. Phóng to sát để thấy từng ô đỗ.</div><div class="sec">Tuyến nhiều chỗ nhất</div>`+R.sort((a,b)=>(b.allow+b.free)-(a.allow+a.free)).slice(0,10).map(o=>roadRow(o,'ok')).join('')}
+  h=`<div class="stats"><div class="stat"><b style="color:${COL.allow}">${fmt(c.allow)}</b><span>Được đỗ – có căn cứ</span></div><div class="stat"><b style="color:${COL.free}">${fmt(c.free)}</b><span>Chưa có quy định riêng</span></div><div class="stat"><b style="color:${COL.bantime}">${fmt(c.bantime)}</b><span>Đang trong giờ cấm</span></div><div class="stat"><b style="color:${COL.ban}">${fmt(c.ban)}</b><span>Cấm cả ngày</span></div></div><div class="note" style="background:light-dark(#e8f0fe,#22324a);color:inherit">Ước còn khoảng <b>${fmt(Math.round(SL.reduce((a,s)=>a+(usable(stat(s.p))?1-occAt(s.i):0),0)))}</b> chỗ trống lúc ${hm(T)} ${DAYN[DAY]} (theo mức đông giả định của từng khu vực).</div><div class="note">${fmt(c.small)} ô trên đường nhỏ chưa có tên (chưa rõ bề rộng – cần kiểm tra). ${fmt(c.check)} ô trên quốc lộ, trục chính không tính vào sức chứa. Đây là sức chứa lý thuyết – chưa có cảm biến xe thực tế. Phóng to sát để thấy từng ô đỗ.</div><div class="sec">Tuyến nhiều chỗ nhất</div>`+R.sort((a,b)=>(b.allow+b.free)-(a.allow+a.free)).slice(0,10).map(o=>roadRow(o,'ok')).join('')}
  if(VIEW==='ks'){const LS=SEG.filter(sg=>KSF==='small'?sg.base==='small':sg.base!=='small');const N=LS.length,cs={none:0,ok:0,ban:0,bantime:0};LS.forEach(sg=>cs[svState(sg.id)]++);const done=N-cs.none,nloc=Object.keys(SURVL).length+POIL.length;
   head(`Khảo sát: ${done}/${N} đoạn đã kiểm tra`,'Đi kiểm tra biển báo từng đoạn. Bấm số đoạn trên bản đồ (hoặc trong danh sách) để ghi kết quả.');
   h=`<div class="prog">${['ok','bantime','ban'].map(k=>cs[k]?`<i style="width:${cs[k]/N*100}%;background:${SVC[k]}"></i>`:'').join('')}</div>
@@ -473,15 +496,15 @@ function render(){
  if(VIEW==='nl'){head('Cây xăng & trạm sạc','Giá Petrolimex vùng 1 từ '+FUEL_PRICE.eff);h=`<table class="r"><tr><th>Mặt hàng</th><th>đ/lít</th></tr>${FUEL_PRICE.rows.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${fmt(b)}</td></tr>`).join('')}</table><div class="note">Kỳ điều chỉnh tiếp theo ${FUEL_PRICE.next}.</div><div class="sec">Cây xăng</div>`+FUEL.map((f,i)=>info('fuel',C_FUEL,esc(f.n),esc(f.a)+' · '+esc(f.acc),'',`data-fuel="${i}"`)).join('')+FUEL_UNPLACED.map(x=>info('fuel','#9aa0a6','',esc(x)+' – chưa định vị')).join('')+
   `<div class="sec">Trạm sạc xe điện</div>`+EV.map((e,i)=>info('ev',C_EV,esc(e.n),esc(e.ports)+' · '+esc(e.h),'3.858 đ/kWh',`data-ev="${i}"`)).join('')+EV_UNPLACED.map(x=>info('ev','#9aa0a6','',esc(x))).join('')}
  if(VIEW==='dd'){const caps=DEST.map(d=>capOf(d));const nb=caps.filter(c=>!c).length;head('Địa điểm đông người',`${DEST.length} địa điểm · ${nb} nơi thiếu chỗ cho 20 xe trong 1 km lúc ${hm(T)}`);
-  h=`<div class="occ"><label for="occ">Giả định đã có xe</label><input id="occ" type="range" min="0" max="90" step="10" value="${OCC}"><b>${OCC}%</b></div><div id="destBox"></div>
+  h=`<div id="destBox"></div>
   <div class="cats"><button data-cat="all" aria-pressed="${DCAT==='all'}">Tất cả</button>${Object.entries(CATS).map(([k,[n,c]])=>`<button data-cat="${k}" aria-pressed="${DCAT===k}"><span class="dot" style="background:${c};margin:0"></span>${n}</button>`).join('')}</div>
   <div class="acts"><button id="addPoi">＋ Thêm địa điểm còn thiếu</button>${POIL.length?`<button class="pri" id="cpBtn">Sao chép gửi Claude (${POIL.length+Object.keys(SURVL).length})</button>`:''}</div><div id="cpBox"></div>`;
   let lc='';DEST.map((d,i)=>[d,i]).filter(([d])=>DCAT==='all'||d.cat===DCAT).sort((a,b)=>Object.keys(CATS).indexOf(a[0].cat)-Object.keys(CATS).indexOf(b[0].cat)||a[0].n.localeCompare(b[0].n,'vi')).forEach(([d,i])=>{if(d.cat!==lc&&DCAT==='all'){h+=`<div class="rd">${CATS[d.cat][0]}</div>`;lc=d.cat}const cp=caps[i];
    h+=info(CATS[d.cat][2],CATS[d.cat][1],esc(d.n),esc(d.k),cp?`<span class="pill" style="background:${cp<=300?'#188038':'#e37400'}">${cp} m</span>`:'<span class="pill" style="background:#d93025">thiếu chỗ</span>',`data-dest="${i}"`)})}
- if(VIEW==='nguon'){head('Cách tính & nguồn','Bản dựng thử từ nguồn công khai, chưa phải dữ liệu chính thức');h=`<div class="note">Đường lấy từ OpenStreetMap (09/12/2026), cắt theo ranh giới phường mới. Mỗi tuyến có tên chia đoạn giữa các giao lộ; trừ 10 m mỗi đầu (luật cấm đỗ trong 5 m từ mép giao lộ), trừ 15% cho cổng và lối ra vào, rồi chia ô 6 m. Đường hai chiều cấp chính, phụ tính 2 bên; phố nhỏ và đường một chiều tính 1 bên. Ngõ không tên không tính.</div>`+
+ if(VIEW==='nguon'){head('Cách tính & nguồn','Bản dựng thử từ nguồn công khai, chưa phải dữ liệu chính thức');h=`<div class="note">Đường lấy từ OpenStreetMap (09/12/2026), cắt theo ranh giới phường mới. Mỗi tuyến có tên chia đoạn giữa các giao lộ; trừ 10 m mỗi đầu (luật cấm đỗ trong 5 m từ mép giao lộ), trừ 15% cho cổng và lối ra vào, rồi chia ô 6 m. Đường hai chiều cấp chính, phụ tính 2 bên; phố nhỏ và đường một chiều tính 1 bên. Đường nhỏ chưa tên tính 1 bên, trừ 40%.</div><div class="note">Mức đông (bao nhiêu % ô đã có xe) là <b>giả định theo kinh nghiệm</b>, không phải số đo: mỗi loại địa điểm có lịch đông riêng theo giờ và ngày (trường học đông giờ đưa đón, chợ đông sáng sớm – trưa – tan tầm, khu vui chơi đông cuối tuần và vắng tối Chủ nhật, cơ quan – ngân hàng đông giờ hành chính, nhà hàng đông bữa trưa – tối, khu dân cư đông ban đêm). Ảnh hưởng mạnh trong 80 m quanh địa điểm, giảm dần đến 250 m. Khi có số liệu thực tế (khảo sát, camera) có thể thay bằng số đo.</div>`+
   [...new Map(D.rules.filter(r=>r.url).map(r=>[r.url,r.src])).entries()].concat([['https://baothainguyen.vn/xa-hoi/202501/thieu-cho-do-o-to-chuyen-khong-nho-70103f4','Báo Thái Nguyên – 23 tuyến phố được đỗ lòng đường'],['https://thainguyen.gov.vn/tin-hoat-dong-cua-don-vi/phuong-phan-dinh-phung-trien-khai-ke-vach-son-bo-tri-loi-di-bo-va-vi-tri-do-xe-tren-cac-tuyen-pho-chinh-272405','Cổng TTĐT tỉnh – kẻ vạch vị trí đỗ xe (6/2026)'],['https://baolaocai.vn/gia-xang-dau-hom-nay-612-dau-the-gioi-giam-xang-e5-con-17840-donglit-post916234.html','Bảng giá Petrolimex từ 3/12/2026'],['https://evcs.vn/tram-sac-vinfast-vincom-plaza-thai-nguyen-ham-b1-c.tng0005.html','EVCS – trạm sạc Vincom Plaza'],['https://news.tuoitre.vn/vietnam-moves-to-standardize-ev-charging-infrastructure-103260729122701001.htm','Tuổi Trẻ News – giá sạc V-Green'],['https://www.openstreetmap.org/relation/19428379','OpenStreetMap – ranh giới phường']]).map(([u,s])=>info('road','#5f6368',`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s)}</a>`,'')).join('')}
  $('pbody').innerHTML=h;
- if(VIEW==='dd'){const o=$('occ');o.addEventListener('input',()=>{OCC=+o.value;o.nextElementSibling.textContent=OCC+'%';if(DESTI!==null)destBox()});if(DESTI!==null)destBox()}}
+ if(VIEW==='dd'&&DESTI!==null)destBox()}
 $('pbody').addEventListener('click',e=>{const f=e.target.closest('[data-f]');if(f){KSF=f.dataset.f;render();return}
  const ct=e.target.closest('[data-cat]');if(ct){DCAT=ct.dataset.cat;render();drawDest();return}if(e.target.closest('#addPoi')){startAdd();return}const dp=e.target.closest('#delPoi');if(dp){POIL.splice(+dp.dataset.j,1);savePoi();DESTI=null;grp.ring.clearLayers();buildDest();drawDest();render();return}
  if(e.target.closest('#cpBtn')){copyRes();return}if(e.target.closest('#csvBtn')){csv();return}
@@ -503,35 +526,42 @@ function copyRes(){const t=resText();if(!t){toast('Chưa có kết quả mới n
 function csv(){const rows=[['so_doan','duong','tu','den','dai_m','so_ben','o_do_ly_thuyet','ket_qua','ghi_chu']].concat(SEG.map(sg=>{const v=surv(sg.id);return[sg.id,sg.road,sg.frm,sg.to,sg.len,sg.ns,sg.slots,v?svDesc(sg,v):'',v?.note||'']}));
  const t='﻿'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='doan-duong-phan-dinh-phung.csv';document.body.appendChild(a);a.click();a.remove();toast('Đã tải file CSV')}catch(_){toast('Trình xem này không cho tải file')}}
-function capOf(d){const f=1-OCC/100;const c={};for(const r of RINGS)c[r]=0;for(const s of SL){const dd=dist(s.c,d.c);if(dd>1000)continue;if(!usable(stat(s.p)))continue;for(const r of RINGS)if(dd<=r)c[r]++}for(const r of RINGS)if(Math.floor(c[r]*f)>=20)return r;return null}
+const DNC=new WeakMap();function dnear(d){let a=DNC.get(d);if(!a){a=[];for(const s of SL){const dd=dist(s.c,d.c);if(dd<=1000)a.push([s,dd])}DNC.set(d,a)}return a}
+function capOf(d){const c={};for(const r of RINGS)c[r]=0;for(const[s,dd]of dnear(d)){if(!usable(stat(s.p)))continue;const fr=1-occAt(s.i);for(const r of RINGS)if(dd<=r)c[r]+=fr}for(const r of RINGS)if(c[r]>=20)return r;return null}
 function startAdd(){ADDING=true;toast('Chạm vào bản đồ tại vị trí địa điểm cần thêm');if(isMobile())closePanel();$('map').style.cursor='crosshair'}
 map.on('click',e=>{if(!ADDING)return;ADDING=false;$('map').style.cursor='';const ll=[+e.latlng.lat.toFixed(5),+e.latlng.lng.toFixed(5)];
  L.popup({minWidth:260}).setLatLng(e.latlng).setContent(`<h3>Thêm địa điểm</h3><div class="addf"><input id="apN" placeholder="Tên, ví dụ: Vietcombank Thái Nguyên"><select id="apC">${Object.entries(CATS).map(([k,[n]])=>`<option value="${k}">${n}</option>`).join('')}</select><button id="apOk" data-ll="${ll}">Lưu địa điểm</button></div>`).openOn(map);setTimeout(()=>$('apN')?.focus(),50)});
-document.addEventListener('click',e=>{const b=e.target.closest('#apOk');if(!b)return;const n=$('apN').value.trim();if(!n){toast('Nhập tên địa điểm');return}const c=b.dataset.ll.split(',').map(Number);POIL.push({n,cat:$('apC').value,c});savePoi();buildDest();drawDest();map.closePopup();setView('dd');showDest(DEST.length-1);toast('Đã thêm '+n)});
+document.addEventListener('click',e=>{const b=e.target.closest('#apOk');if(!b)return;const n=$('apN').value.trim();if(!n){toast('Nhập tên địa điểm');return}const c=b.dataset.ll.split(',').map(Number);POIL.push({n,cat:$('apC').value,c});savePoi();buildDest();nearPois();drawDest();map.closePopup();setView('dd');showDest(DEST.length-1);toast('Đã thêm '+n)});
 /* ---------- destination analysis ---------- */
 function showDest(i){DESTI=i;FLY=true;if(VIEW!=='dd')setView('dd');else destBox();const d=DEST[i];
  drawDest();}
 let FLY=false;
-function destBox(){const d=DEST[DESTI];const f=1-OCC/100,eff=n=>Math.floor(n*f);
- const near=[];SL.forEach(s=>{const dd=dist(s.c,d.c);if(dd<=1200)near.push({s,dd,st:stat(s.p)})});near.sort((a,b)=>a.dd-b.dd);
- const ok=near.filter(x=>usable(x.st));const NEED=15;const STEPS=[50,80,100];for(let r=120;r<=1200;r+=20)STEPS.push(r);let R=STEPS.find(r=>ok.filter(x=>x.dd<=r).length>=NEED)||1200;const top=ok.filter(x=>x.dd<=R);
- NEAR={R,top,inside:near.filter(x=>x.dd<=R+3)};const nSmall=top.filter(x=>x.st==='small').length;const GR=[];const gm=new Map();top.forEach(x=>{const k=x.s.p.seg.id+':'+x.s.p.side;let g=gm.get(k);if(!g){g={seg:x.s.p.seg,side:x.s.p.side,n:0,d1:x.dd,d2:x.dd,c:x.s.c};gm.set(k,g);GR.push(g)}g.n++;g.d2=x.dd});NEAR.gr=GR;
- const ring=RINGS.map(r=>({r,n:0,roads:{}}));
- SL.forEach(s=>{if(!usable(stat(s.p)))return;const dd=dist(s.c,d.c);for(const o of ring)if(dd<=o.r){o.n++;o.roads[s.p.road]=(o.roads[s.p.road]||0)+1}});
- const first=ring.find(o=>eff(o.n)>=20);
+function destBox(){const d=DEST[DESTI];
+ const near=[];SL.forEach(s=>{const dd=dist(s.c,d.c);if(dd<=1200)near.push({s,dd,st:stat(s.p),fr:0})});near.sort((a,b)=>a.dd-b.dd);
+ const ok=near.filter(x=>usable(x.st));ok.forEach(x=>x.fr=1-occAt(x.s.i));
+ const NEED=15;const STEPS=[50,80,100];for(let r=120;r<=1200;r+=20)STEPS.push(r);
+ const freeIn=r=>ok.reduce((a,x)=>a+(x.dd<=r?x.fr:0),0);
+ let R=STEPS.find(r=>freeIn(r)>=NEED)||1200;const top=ok.filter(x=>x.dd<=R);const fR=Math.round(freeIn(R));const occR=top.length?Math.round((1-fR/top.length)*100):0;
+ NEAR={R,top,inside:near.filter(x=>x.dd<=R+3)};const nSmall=top.filter(x=>x.st==='small').length;const GR=[];const gm=new Map();top.forEach(x=>{const k=x.s.p.seg.id+':'+x.s.p.side;let g=gm.get(k);if(!g){g={seg:x.s.p.seg,side:x.s.p.side,n:0,f:0,d1:x.dd,d2:x.dd,c:x.s.c};gm.set(k,g);GR.push(g)}g.n++;g.f+=x.fr;g.d2=x.dd});NEAR.gr=GR;
+ const ring=RINGS.map(r=>({r,n:0,f:0,roads:{}}));
+ ok.forEach(x=>{for(const o of ring)if(x.dd<=o.r){o.n++;o.f+=x.fr;o.roads[x.s.p.road]=(o.roads[x.s.p.road]||0)+1}});
+ const first=ring.find(o=>o.f>=20);
  const lotsNear=LOTS.map(l=>({l,d:dist(l.c,d.c)})).filter(x=>x.d<=1000).sort((a,b)=>a.d-b.d);
+ // popular times bars 5h-23h
+ const bars=[];for(let hh=5;hh<23;hh++){const t=hh*60+15;bars.push({hh,v:occPt(d.c,t)})}
+ const curH=Math.floor(T/60);
  let h=`<div class="sec" style="font-size:17px">${esc(d.n)}<div class="mu" style="font-weight:400;font-size:13px">${esc(CATS[d.cat][0])} · ${esc(d.k)}</div></div>${d.loc!==undefined?`<div class="acts"><button id="delPoi" data-j="${d.loc}">Xoá địa điểm tôi thêm</button></div>`:''}
- ${top.length>=NEED?`<div class="alert good">Bán kính <b>${R} m</b> có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)} (cần ít nhất 15; xét lần lượt 50 → 80 → 100 m, sau đó mỗi lần thêm 20 m).${nSmall?` Trong đó ${nSmall} chỗ nằm trên đường nhỏ chưa có tên – cần kiểm tra bề rộng thực tế.`:''}</div>`:`<div class="alert bad">Trong 1,2 km chỉ có ${top.length} chỗ đỗ hợp lệ lúc ${hm(T)} (cần 15).</div>`}
- ${GR.map((o,n)=>`<button class="row" data-go="${o.c[0]},${o.c[1]},19.25"><span class="nbl">${n+1}</span><div class="tx"><div class="t"><span>${esc(o.seg.road)}</span><em>${o.n} ô</em></div><div class="s">${Math.round(o.d1)}${o.d2>o.d1+1?'–'+Math.round(o.d2):''} m · đoạn ${o.seg.id} · ${o.side===1?'bên phải':'bên trái'} theo hướng ${esc(o.seg.frm)} → ${esc(o.seg.to)}</div></div></button>`).join('')}
- <details style="margin:6px 0"><summary class="sec" style="cursor:pointer;color:var(--blue)">Sức chứa theo bán kính (cho 20 xe)</summary><table class="r"><tr><th>Bán kính</th><th>Ô hợp lệ</th><th>Ước còn trống</th></tr>${ring.map(o=>`<tr class="${first&&o.r===first.r?'hit':''}"><td>${o.r} m</td><td>${fmt(o.n)}</td><td>${fmt(eff(o.n))}</td></tr>`).join('')}</table></details>`;
- if(first){const top=Object.entries(first.roads).sort((a,b)=>b[1]-a[1]).slice(0,3);h+=`<div class="alert good">Đủ chỗ cho 20 xe trong bán kính <b>${first.r} m</b>. Nhiều ô nhất: ${top.map(([n,v])=>esc(n)+' ('+v+')').join(', ')}.</div>`}
- else{const cells={};SL.forEach(s=>{if(!usable(stat(s.p)))return;const k=Math.round(s.c[0]*KY/200)+':'+Math.round(s.c[1]*KX/200);const c=cells[k]??={n:0,la:0,lo:0,roads:{}};c.n++;c.la+=s.c[0];c.lo+=s.c[1];c.roads[s.p.road]=(c.roads[s.p.road]||0)+1});
-  const sug=Object.values(cells).map(c=>({n:c.n,c:[c.la/c.n,c.lo/c.n],roads:c.roads})).filter(c=>eff(c.n)>=20).map(c=>({...c,d:dist(c.c,d.c)})).sort((a,b)=>a.d-b.d).slice(0,3);
-  h+=`<div class="alert bad"><b>Lo ngại thiếu chỗ đỗ.</b> Trong 1 km chỉ ước còn ${fmt(eff(ring.at(-1).n))} chỗ lúc ${hm(T)} (cần 20). Gợi ý khu còn chỗ:</div>`+sug.map(s=>info('P',C_FREE,esc(Object.entries(s.roads).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(' / ')),'≈'+fmt(eff(s.n))+' chỗ ước còn trống',(s.d/1000).toFixed(1)+' km',`data-go="${s.c[0]},${s.c[1]},17.5"`)).join('')}
- if(lotsNear.length)h+=`<div class="note">Bãi đỗ trong 1 km (chưa tính vào bảng vì chưa có số chỗ): ${lotsNear.map(x=>esc(x.l.n)+' – '+Math.round(x.d)+' m').join('; ')}.</div>`;
+ <div class="pt"><div class="pth">Mức đông chỗ đỗ ước tính · ${DAYN[DAY]}</div><div class="ptb">${bars.map(b=>`<i title="${b.hh}h: ~${Math.round(b.v*100)}% có xe" class="${b.hh===curH?'cur':''}" style="height:${Math.max(6,Math.round(b.v*100))}%"></i>`).join('')}</div><div class="ptx"><span>6h</span><span>9h</span><span>12h</span><span>15h</span><span>18h</span><span>21h</span></div></div>
+ ${fR>=NEED?`<div class="alert good">Bán kính <b>${R} m</b>: ${top.length} ô hợp lệ, ước <b>~${occR}%</b> đã có xe lúc ${hm(T)} ${DAYN[DAY]} → còn khoảng <b>${fR} chỗ trống</b> (cần 15; xét 50 → 80 → 100 m, sau đó mỗi lần +20 m).${nSmall?` ${nSmall} ô nằm trên đường nhỏ chưa có tên – cần kiểm tra bề rộng.`:''}</div>`:`<div class="alert bad">Trong 1,2 km chỉ ước còn ${fR} chỗ trống lúc ${hm(T)} ${DAYN[DAY]} (cần 15).</div>`}
+ ${GR.map((o,n)=>`<button class="row" data-go="${o.c[0]},${o.c[1]},19.25"><span class="nbl">${n+1}</span><div class="tx"><div class="t"><span>${esc(o.seg.road)}</span><em>~${Math.round(o.f)}/${o.n} trống</em></div><div class="s">${Math.round(o.d1)}${o.d2>o.d1+1?'–'+Math.round(o.d2):''} m · đoạn ${o.seg.id} · ${o.side===1?'bên phải':'bên trái'} theo hướng ${esc(o.seg.frm)} → ${esc(o.seg.to)}</div></div></button>`).join('')}
+ <details style="margin:6px 0"><summary class="sec" style="cursor:pointer;color:var(--blue)">Sức chứa theo bán kính (cho 20 xe)</summary><table class="r"><tr><th>Bán kính</th><th>Ô hợp lệ</th><th>Ước còn trống</th></tr>${ring.map(o=>`<tr class="${first&&o.r===first.r?'hit':''}"><td>${o.r} m</td><td>${fmt(o.n)}</td><td>${fmt(Math.round(o.f))}</td></tr>`).join('')}</table></details>`;
+ if(!first){const cells={};SL.forEach(s=>{if(!usable(stat(s.p)))return;const k=Math.round(s.c[0]*KY/200)+':'+Math.round(s.c[1]*KX/200);const c=cells[k]??={n:0,f:0,la:0,lo:0,roads:{}};c.n++;c.f+=1-occAt(s.i);c.la+=s.c[0];c.lo+=s.c[1];c.roads[s.p.road]=(c.roads[s.p.road]||0)+1});
+  const sug=Object.values(cells).map(c=>({n:c.n,f:c.f,c:[c.la/c.n,c.lo/c.n],roads:c.roads})).filter(c=>c.f>=20).map(c=>({...c,d:dist(c.c,d.c)})).sort((a,b)=>a.d-b.d).slice(0,3);
+  h+=`<div class="alert bad"><b>Lo ngại thiếu chỗ cho 20 xe.</b> Trong 1 km chỉ ước còn ${fmt(Math.round(ring.at(-1).f))} chỗ trống. Gợi ý khu còn chỗ:</div>`+sug.map(s=>info('P',C_FREE,esc(Object.entries(s.roads).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(' / ')),'≈'+fmt(Math.round(s.f))+' chỗ ước còn trống',(s.d/1000).toFixed(1)+' km',`data-go="${s.c[0]},${s.c[1]},17.5"`)).join('')}
+ if(lotsNear.length)h+=`<div class="note">Bãi đỗ trong 1 km (chưa tính vì chưa có số chỗ): ${lotsNear.map(x=>esc(x.l.n)+' – '+Math.round(x.d)+' m').join('; ')}.</div>`;
  $('destBox').innerHTML=h;
  grp.ring.clearLayers();const ct=CATS[d.cat][1];L.circle(d.c,{radius:R,color:ct,weight:2.5,fillColor:ct,fillOpacity:.07,interactive:false}).addTo(grp.ring);
- L.marker(L.latLng(d.c[0]+R/KY,d.c[1]),{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rlab" style="background:${ct}">${R} m · ${top.length} chỗ</div>`}),interactive:false}).addTo(grp.ring);
+ L.marker(L.latLng(d.c[0]+R/KY,d.c[1]),{icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="rlab" style="background:${ct}">${R} m · ~${fR} chỗ trống</div>`}),interactive:false}).addTo(grp.ring);
  drawSlots();if(FLY){FLY=false;flyB(L.latLng(d.c).toBounds(R*2.3))}}
 
 /* ---------- search ---------- */
@@ -564,13 +594,15 @@ let tt=null;function toast(m){const t=$('toast');t.textContent=m;t.classList.add
 
 /* ---------- time ---------- */
 const sl=$('tslider');let raf=0;
+$('day').innerHTML=DAYN.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('day').value=DAY;
+$('day').addEventListener('change',()=>{DAY=+$('day').value;setT(T)});
 function setT(m,fromSlider){T=m;$('tl').textContent=hm(T);const pk=inWin([[390,480],[960,1140]],T);$('ttag').textContent=pk?'Giờ cao điểm':'Ngoài giờ cao điểm';$('ttag').classList.toggle('peak',pk);if(!fromSlider)sl.value=T;
  cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{paint();render()})}
 sl.addEventListener('input',()=>setT(+sl.value,true));
 const now=()=>{const n=new Date();return n.getHours()*60+Math.floor(n.getMinutes()/15)*15};
-$('nowBtn').onclick=()=>{setT(now());toast('Đã về giờ hiện tại')};
+$('nowBtn').onclick=()=>{DAY=(new Date().getDay()+6)%7;$('day').value=DAY;setT(now());toast('Đã về giờ hiện tại')};
 
-setBase(BK);drawBadges();syncHit();
+nearPois();setBase(BK);drawBadges();syncHit();
 setView(VIEW);syncLines();
 if(isMobile())closePanel();
 setT(now());
