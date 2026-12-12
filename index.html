@@ -104,7 +104,7 @@ table.r tr.hit td{font-weight:700;color:var(--blue)}
 .occ input{flex:1;accent-color:#0b5cad;height:32px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 </style>
-<aside class="ui panel" id="panel"><div class="handle" id="handle"></div><button class="pclose" id="pclose" aria-label="Đóng bảng thông tin"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button><div class="phead" id="phead"></div><div class="pbody" id="pbody"></div></aside>
+<aside class="ui panel" id="panel"><div class="handle" id="handle"><span class="hlab"><svg viewBox="0 0 24 24"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>Bảng thông tin</span></div><button class="pclose" id="pclose" aria-label="Đóng bảng thông tin"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button><div class="phead" id="phead"></div><div class="pbody" id="pbody"></div></aside>
 <button class="ui ptoggle" id="ptoggle" aria-label="Thu gọn bảng"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
 
 <style>
@@ -337,15 +337,21 @@ details.more[open]>summary::before{transform:rotate(45deg)}
  body:not(.tools) .chips,body:not(.tools) .timebar,body:not(.tools) .layers{opacity:0;visibility:hidden;pointer-events:none}
  .tilenote{display:none!important}
  .panel{height:46vh}
- .panel.off{transform:translateY(105%)}
+ .panel.off{transform:translateY(calc(100% - 46px))}
+ .hlab{display:none}
+ .panel.off .handle{height:46px;cursor:pointer}.panel.off .handle::after{display:none}
+ .panel.off .hlab{display:flex;align-items:center;justify-content:center;gap:4px;height:46px;font-weight:600;font-size:13.5px;color:var(--selink)}
+ .hlab svg{width:22px;height:22px;fill:currentColor}
+ .panel.off .pclose{display:none}
  .pclose{display:grid;place-items:center;position:absolute;right:10px;top:8px;width:34px;height:34px;border:0;border-radius:17px;background:var(--hover);color:var(--mute);z-index:2}
  .pclose svg{width:18px;height:18px;fill:currentColor}
  .phead{padding:4px 56px 8px 20px}.phead h2{font-size:18px}
- body.sheetoff .timebar{bottom:16px}
+ body.sheetoff .timebar{bottom:58px}
  .timebar{bottom:calc(46vh + 10px)}
- .mapctl{bottom:calc(46vh + 12px)}body.sheetoff .mapctl{bottom:84px}body.sheetoff:not(.tools) .mapctl{bottom:24px}
- body.sheetoff .layers{bottom:84px}.layers,.layers.shift{bottom:calc(46vh + 72px)}
- .toast{bottom:calc(46vh + 16px)}body.sheetoff .toast{bottom:90px}
+ .mapctl{bottom:calc(46vh + 12px)}body.sheetoff .mapctl{bottom:122px}body.sheetoff:not(.tools) .mapctl{bottom:60px}
+ body.sheetoff .layers{bottom:122px}
+ body.tools:not(.sheetoff) .mapctl{bottom:calc(46vh + 72px)}.layers,.layers.shift{bottom:calc(46vh + 72px)}
+ .toast{bottom:calc(46vh + 16px)}body.sheetoff .toast{bottom:124px}
  .sumc{margin:2px 20px 6px}.adv,.pt{margin-left:20px;margin-right:20px}.bact{padding-left:20px;padding-right:20px}
 }
 </style>
